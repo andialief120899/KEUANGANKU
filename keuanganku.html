@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Belanja Harian - Pengelola Anggaran</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js untuk grafik interaktif -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+    .transition-all-smooth { transition: all 0.2s ease-in-out; }
+    .safe-bottom { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Header -->
+  <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40">
+    <div class="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight truncate">Belanja Harian</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 leading-snug line-clamp-2 sm:line-clamp-none">Batas harian otomatis menyesuaikan saat ada pemasukan tambahan atau overbudget. Pemakaian saldo aktif &amp; batas harian berlaku hingga <span class="font-semibold text-slate-700">tanggal 24</span>.</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto justify-end shrink-0">
+        <button id="btnOpenIncome" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-xs sm:text-sm font-semibold shadow-sm transition-all-smooth cursor-pointer min-h-[40px]">
+          <i data-lucide="plus-circle" class="w-4 h-4 shrink-0"></i>
+          <span>Pemasukan</span>
+        </button>
+        <button id="btnExportBackup" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs sm:text-sm font-semibold transition-all-smooth cursor-pointer min-h-[40px]" title="Ekspor Backup JSON">
+          <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+          <span class="hidden lg:inline">Ekspor</span>
+        </button>
+        <button id="btnImportBackup" class="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs sm:text-sm font-semibold transition-all-smooth cursor-pointer min-h-[40px]" title="Impor Backup JSON">
+          <i data-lucide="upload" class="w-4 h-4 shrink-0"></i>
+          <span class="hidden lg:inline">Impor</span>
+        </button>
+        <input type="file" id="importBackupFile" accept="application/json,.json" class="hidden" />
+        <button id="btnOpenSettings" class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs sm:text-sm font-semibold transition-all-smooth cursor-pointer min-h-[40px]" title="Atur Saldo & Sisa Hari Siklus">
+          <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
+          <span class="hidden md:inline">Atur Sisa Hari</span>
+        </button>
+        <button id="btnOpenReset" class="inline-flex items-center justify-center p-2 rounded-xl text-rose-600 hover:bg-rose-50 transition-all-smooth cursor-pointer min-h-[40px] min-w-[40px]" title="Reset ke Data Awal">
+          <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notifikasi Toast (pengganti alert) -->
+  <div id="toastContainer" class="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col gap-2 sm:max-w-sm w-auto sm:w-full pointer-events-none safe-bottom"></div>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-8 space-y-4 sm:space-y-6 flex-1">
+
+    <!-- Banner Mode Penyesuaian Otomatis -->
+    <section class="bg-white rounded-2xl px-4 sm:px-5 py-3.5 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-sm font-bold text-slate-900">Mode Penyesuaian Otomatis</h2>
+            <span id="autoAdjustBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Aktif</span>
+          </div>
+          <p class="text-xs text-slate-500">Batas harian otomatis menyesuaikan saat ada pemasukan tambahan atau overbudget.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 self-end sm:self-auto">
+        <span class="text-xs font-semibold text-slate-600" id="statCycleDaysHeader">Siklus: 28 Hari</span>
+        <label class="relative inline-flex items-center cursor-pointer" title="Aktifkan/Nonaktifkan Penyesuaian Otomatis">
+          <input type="checkbox" id="toggleAutoAdjust" class="sr-only peer" checked />
+          <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+        </label>
+      </div>
+    </section>
+
+    <!-- 1. Dashboard Ringkasan (Kartu Statistik) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Total Uang Aktif -->
+      <div class="bg-gradient-to-br from-slate-900 to-slate-800 rounded-2xl p-5 text-white shadow-lg shadow-slate-200/60 relative overflow-hidden">
+        <div class="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-500/20 blur-xl"></div>
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Total Uang Aktif</span>
+          <span class="p-2 rounded-lg bg-white/10 text-emerald-400">
+            <i data-lucide="banknote" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statActiveBalance" class="text-2xl sm:text-3xl font-extrabold tracking-tight">Rp 2.334.263</div>
+        <div class="mt-3 flex items-center gap-1.5 text-xs text-emerald-300 font-medium">
+          <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+          <span id="statSurvivalDays">Sisa siklus: 28 hari (s/d tgl 24)</span>
+        </div>
+      </div>
+
+      <!-- Anggaran Harian Dinamis -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all-smooth">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Batas Harian Saat Ini</span>
+          <span id="iconBudgetWrapper" class="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+            <i data-lucide="target" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statDailyBudget" class="text-2xl font-bold text-slate-900">Rp 83.367</div>
+        <div class="mt-2 flex items-center gap-1.5 flex-wrap">
+          <span id="statBaseBudgetCompare" class="text-[11px] text-slate-500">Awal: Rp 83.367 • s/d tgl 24</span>
+          <span id="statBudgetDiffBadge" class="hidden inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold"></span>
+        </div>
+      </div>
+
+      <!-- Terpakai Hari Ini -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all-smooth">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Terpakai Hari Ini</span>
+          <span class="p-2 rounded-lg bg-amber-50 text-amber-600">
+            <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statSpentToday" class="text-2xl font-bold text-slate-900">Rp 0</div>
+        <p id="statSpentDateLabel" class="mt-2 text-xs text-slate-500">Transaksi tanggal hari ini</p>
+      </div>
+
+      <!-- Sisa Anggaran Hari Ini -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm hover:shadow-md transition-all-smooth">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sisa Hari Ini</span>
+          <span id="iconRemainingWrapper" class="p-2 rounded-lg bg-teal-50 text-teal-600">
+            <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="statRemainingToday" class="text-2xl font-bold text-emerald-600">Rp 83.367</div>
+        <p id="statStatusText" class="mt-2 text-xs text-emerald-600 font-medium">Aman & terkendali</p>
+      </div>
+    </section>
+
+    <!-- 1b. Rekening & Simpanan -->
+    <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <i data-lucide="credit-card" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Rekening & Simpanan</h2>
+            <p class="text-xs text-slate-500">Pembagian saldo berdasarkan fungsi penyimpanan</p>
+          </div>
+        </div>
+        <button id="btnOpenAccountsModal" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all-smooth cursor-pointer self-start sm:self-auto">
+          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          Atur Saldo Rekening
+        </button>
+        <button id="btnOpenTransferModal" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-all-smooth cursor-pointer self-start sm:self-auto shadow-sm">
+          <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+          Transfer Antar Rekening
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <!-- Cash -->
+        <div class="rounded-xl p-4 border border-amber-200/80 bg-amber-50/50">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-amber-800">Cash / Tunai</span>
+            <span class="p-1.5 rounded-lg bg-amber-100 text-amber-700"><i data-lucide="banknote" class="w-3.5 h-3.5"></i></span>
+          </div>
+          <div id="accBalCash" class="text-lg font-extrabold text-slate-900">Rp 0</div>
+          <p class="text-[11px] text-amber-700/90 mt-1">Belanja yang tidak bisa menggunakan uang digital + pemasukan uang cash</p>
+          <p class="text-[10px] font-semibold text-amber-900/80 bg-amber-100/70 rounded-md px-2 py-1 mt-1.5">Rumus ideal: 5%–10% dari total saldo (cadangan transaksi non-digital)</p>
+        </div>
+
+        <!-- SeaBank / ShopeePay -->
+        <div class="rounded-xl p-4 border border-orange-200/80 bg-orange-50/50">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-orange-800">SeaBank / ShopeePay</span>
+            <span class="p-1.5 rounded-lg bg-orange-100 text-orange-700"><i data-lucide="smartphone" class="w-3.5 h-3.5"></i></span>
+          </div>
+          <div id="accBalSeabank" class="text-lg font-extrabold text-slate-900">Rp 2.334.263</div>
+          <p class="text-[11px] text-orange-700/90 mt-1">Belanja harian digital + pengeluaran bulanan digital</p>
+          <p class="text-[10px] font-semibold text-orange-900/80 bg-orange-100/70 rounded-md px-2 py-1 mt-1.5">Rumus ideal: 40%–50% dari pemasukan (kebutuhan harian &amp; bulanan)</p>
+        </div>
+
+        <!-- Neobank -->
+        <div class="rounded-xl p-4 border border-emerald-200/80 bg-emerald-50/50">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-emerald-800">Neobank</span>
+            <span class="p-1.5 rounded-lg bg-emerald-100 text-emerald-700"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i></span>
+          </div>
+          <div id="accBalNeobank" class="text-lg font-extrabold text-slate-900">Rp 0</div>
+          <p class="text-[11px] text-emerald-700/90 mt-1">Dana darurat + tabungan</p>
+          <p class="text-[10px] font-semibold text-emerald-900/80 bg-emerald-100/70 rounded-md px-2 py-1 mt-1.5">Rumus ideal: 20%–30% dari pemasukan (target 3–6x pengeluaran)</p>
+        </div>
+
+        <!-- BRImo -->
+        <div class="rounded-xl p-4 border border-blue-200/80 bg-blue-50/50">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-blue-800">BRImo</span>
+            <span class="p-1.5 rounded-lg bg-blue-100 text-blue-700"><i data-lucide="landmark" class="w-3.5 h-3.5"></i></span>
+          </div>
+          <div id="accBalBrimo" class="text-lg font-extrabold text-slate-900">Rp 0</div>
+          <p class="text-[11px] text-blue-700/90 mt-1">Pemasukan + pembayaran tagihan</p>
+          <p class="text-[10px] font-semibold text-blue-900/80 bg-blue-100/70 rounded-md px-2 py-1 mt-1.5">Rumus ideal: 20%–30% dari pemasukan (hub gaji &amp; tagihan tetap)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Progress Bar Interaktif Anggaran Harian -->
+    <section class="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+            Pemakaian Anggaran Hari Ini
+            <span id="budgetBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+              0%
+            </span>
+            <span id="overbudgetAdjustedBadge" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">
+              <i data-lucide="alert-circle" class="w-3 h-3"></i>
+              Overbudget / Batas Disesuaikan
+            </span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">Warna otomatis berubah: <span class="text-emerald-600 font-medium">Hijau</span> (&lt;75%), <span class="text-amber-600 font-medium">Kuning</span> (75-100%), <span class="text-rose-600 font-medium">Merah</span> (&gt;100%).</p>
+        </div>
+        <div class="text-sm font-semibold text-slate-700" id="progressRatioText">
+          Rp 0 / Rp 83.367
+        </div>
+      </div>
+
+      <div class="w-full h-4 bg-slate-100 rounded-full overflow-hidden p-0.5">
+        <div id="budgetProgressBar" class="h-full rounded-full bg-emerald-500 transition-all duration-500 ease-out" style="width: 0%"></div>
+      </div>
+
+      <!-- Panel Info Detail Overbudget & Penyesuaian Besok -->
+      <div id="budgetWarningMsg" class="hidden mt-4 bg-rose-50 border border-rose-200/80 rounded-xl p-4 text-xs text-rose-800 space-y-2">
+        <div class="flex items-start gap-2 font-bold text-rose-700">
+          <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <span id="warningHeadline">Pengeluaran hari ini telah melebihi batas harian!</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+          <div class="bg-white/80 rounded-lg p-2.5 border border-rose-100">
+            <div class="text-[10px] uppercase font-semibold text-slate-500">Batas Awal vs Hari Ini</div>
+            <div id="infoCompareBudget" class="font-bold text-slate-800 mt-0.5">Rp 83.367</div>
+          </div>
+          <div class="bg-white/80 rounded-lg p-2.5 border border-rose-100">
+            <div class="text-[10px] uppercase font-semibold text-slate-500">Selisih Kelebihan Hari Ini</div>
+            <div id="infoOverAmount" class="font-bold text-rose-600 mt-0.5">+Rp 0</div>
+          </div>
+          <div class="bg-white/80 rounded-lg p-2.5 border border-rose-100">
+            <div class="text-[10px] uppercase font-semibold text-slate-500">Batas Mulai Besok</div>
+            <div id="infoTomorrowBudget" class="font-bold text-amber-700 mt-0.5">Rp 0/hari</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grid Utama: Form Tambah Belanja + Grafik -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- 3. Form Tambah Pengeluaran / Belanja Harian -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm h-fit">
+        <div class="flex items-center gap-2.5 mb-5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="plus" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Catat Belanja Harian</h2>
+            <p class="text-xs text-slate-500">Saldo aktif otomatis berkurang</p>
+          </div>
+        </div>
+
+        <form id="expenseForm" class="space-y-4">
+          <div>
+            <label for="itemName" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Item / Keperluan</label>
+            <input type="text" id="itemName" required placeholder="Contoh: Nasi Padang, Sayur Mayur, Bensin"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all-smooth" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="itemCategory" class="block text-xs font-semibold text-slate-700 mb-1.5">Kategori</label>
+              <select id="itemCategory" required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all-smooth">
+                <option value="Kebutuhan Pokok">Kebutuhan Pokok</option>
+                <option value="Pengeluaran Andi Alief (Ayah)">Pengeluaran Andi Alief (Ayah)</option>
+                <option value="Pengeluaran Mitha (Istri)">Pengeluaran Mitha (Istri)</option>
+                <option value="Pengeluaran Andi Ezel (Anak)">Pengeluaran Andi Ezel (Anak)</option>
+                <option value="Pengeluaran Andi Annisa (Adik)">Pengeluaran Andi Annisa (Adik)</option>
+                <option value="Pengeluaran Bersama">Pengeluaran Bersama</option>
+                <option value="Tagihan">Tagihan</option>
+              </select>
+            </div>
+            <div>
+              <label for="itemDate" class="block text-xs font-semibold text-slate-700 mb-1.5">Tanggal</label>
+              <input type="date" id="itemDate" required
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all-smooth" />
+            </div>
+          </div>
+
+          <div>
+            <label for="itemAccount" class="block text-xs font-semibold text-slate-700 mb-1.5">Sumber Rekening / Simpanan</label>
+            <select id="itemAccount" required
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all-smooth">
+              <option value="seabank">SeaBank / ShopeePay (Belanja harian digital + pengeluaran bulanan digital)</option>
+              <option value="cash">Cash / Tunai (Belanja non-digital + pemasukan uang cash)</option>
+              <option value="neobank">Neobank (Dana darurat + tabungan)</option>
+              <option value="brimo">BRImo (Pemasukan + pembayaran tagihan)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="itemAmount" class="block text-xs font-semibold text-slate-700 mb-1.5">Jumlah Harga (Rp)</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">Rp</span>
+              <input type="number" id="itemAmount" min="1" step="any" required placeholder="25000"
+                class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all-smooth" />
+            </div>
+            <!-- Tombol nominal cepat -->
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" data-quick-amount="10000" class="quick-amt-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-medium text-slate-600 transition-colors cursor-pointer">+10rb</button>
+              <button type="button" data-quick-amount="15000" class="quick-amt-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-medium text-slate-600 transition-colors cursor-pointer">+15rb</button>
+              <button type="button" data-quick-amount="25000" class="quick-amt-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-medium text-slate-600 transition-colors cursor-pointer">+25rb</button>
+              <button type="button" data-quick-amount="50000" class="quick-amt-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-xs font-medium text-slate-600 transition-colors cursor-pointer">+50rb</button>
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold text-sm shadow-md shadow-emerald-200/70 flex items-center justify-center gap-2 transition-all-smooth cursor-pointer active:scale-[0.99]">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            Simpan Pengeluaran
+          </button>
+        </form>
+      </div>
+
+      <!-- 6. Grafik Visual Sederhana (Chart.js) -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-sm flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Analisis Pengeluaran</h2>
+              <p class="text-xs text-slate-500">Visualisasi belanja per kategori atau harian</p>
+            </div>
+          </div>
+          <div class="inline-flex p-1 bg-slate-100 rounded-xl self-start sm:self-auto">
+            <button id="tabChartCategory" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm transition-all-smooth cursor-pointer">Per Kategori</button>
+            <button id="tabChartDaily" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 transition-all-smooth cursor-pointer">7 Hari Terakhir</button>
+          </div>
+        </div>
+
+        <div class="relative flex-1 min-h-[260px] w-full flex items-center justify-center">
+          <canvas id="expenseChart"></canvas>
+          <div id="emptyChartMsg" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-sm bg-white/90">
+            <i data-lucide="pie-chart" class="w-10 h-10 mb-2 opacity-40"></i>
+            <span>Belum ada data pengeluaran untuk ditampilkan.</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 4. Daftar Riwayat Transaksi Belanja -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <i data-lucide="receipt" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Riwayat Transaksi</h2>
+        <!-- Filter Kategori, Pencarian & Tanggal -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="filterSearch" placeholder="Cari transaksi..." class="pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 w-36 sm:w-44" />
+          </div>
+
+          <select id="filterCategory" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+            <option value="all">Semua Kategori</option>
+            <option value="Kebutuhan Pokok">Kebutuhan Pokok</option>
+            <option value="Pengeluaran Andi Alief (Ayah)">Pengeluaran Andi Alief (Ayah)</option>
+            <option value="Pengeluaran Mitha (Istri)">Pengeluaran Mitha (Istri)</option>
+            <option value="Pengeluaran Andi Ezel (Anak)">Pengeluaran Andi Ezel (Anak)</option>
+            <option value="Pengeluaran Andi Annisa (Adik)">Pengeluaran Andi Annisa (Adik)</option>
+            <option value="Pengeluaran Bersama">Pengeluaran Bersama</option>
+            <option value="Tagihan">Tagihan</option>
+            <option value="Pemasukan">Pemasukan (+)</option>
+            <option value="Transfer">Transfer Antar Rekening</option>
+          </select>
+
+          <input type="date" id="filterDate" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+
+          <button id="btnClearFilters" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer">
+      <!-- Tabel Responsif (Desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50/80 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-100">
+              <th class="py-3.5 px-5 font-semibold">Tanggal</th>
+              <th class="py-3.5 px-5 font-semibold">Keterangan</th>
+              <th class="py-3.5 px-5 font-semibold">Kategori</th>
+              <th class="py-3.5 px-5 font-semibold text-right">Nominal</th>
+              <th class="py-3.5 px-5 font-semibold text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="transactionTableBody" class="divide-y divide-slate-100 text-sm">
+            <!-- Diisi dinamis oleh JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Daftar Kartu Responsif (Smartphone) -->
+      <div id="transactionMobileList" class="md:hidden divide-y divide-slate-100">
+        <!-- Diisi dinamis oleh JS -->
+      </div>
+
+      <!-- State Kosong -->
+      <div id="emptyTransactions" class="hidden py-12 px-4 text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+          <i data-lucide="inbox" class="w-7 h-7"></i>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-700">Belum ada transaksi ditemukan</h3>
+        <p class="text-xs text-slate-500 mt-1">Catat belanja harian Anda melalui formulir di atas.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+    Data tersimpan otomatis di browser Anda (localStorage). • Aplikasi Belanja Harian
+  </footer>
+
+  <!-- MODAL: Tambah Pemasukan -->
+  <div id="modalIncome" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 border border-slate-100 max-h-[90vh] overflow-y-auto safe-bottom">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="plus-circle" class="w-4 h-4"></i></span>
+          Tambah Pemasukan
+        </h3>
+        <button data-close-modal="modalIncome" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="incomeForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Sumber Pemasukan</label>
+          <input type="text" id="incomeName" required placeholder="Contoh: Bonus, Transfer, Hasil Usaha" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Jumlah Pemasukan (Rp)</label>
+          <input type="number" id="incomeAmount" min="1" required placeholder="500000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <!-- Live Preview Penyesuaian Batas Harian -->
+        <div id="incomePreviewBox" class="hidden rounded-xl bg-emerald-50 border border-emerald-200/80 p-3 text-xs text-emerald-800 space-y-1">
+          <div class="font-bold flex items-center gap-1.5">
+            <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+            Pratinjau Penyesuaian Otomatis
+          </div>
+          <p id="incomePreviewText" class="leading-relaxed">
+            Batas harian baru akan berubah dari Rp 83.367 menjadi Rp 83.367/hari.
+          </p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+          <input type="date" id="incomeDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Rekening Tujuan Pemasukan</label>
+          <select id="incomeAccount" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+            <option value="brimo" selected>BRImo (Pemasukan + pembayaran tagihan)</option>
+            <option value="cash">Cash / Tunai (Pemasukan uang cash)</option>
+            <option value="seabank">SeaBank / ShopeePay (Belanja harian + bulanan digital)</option>
+            <option value="neobank">Neobank (Dana darurat + tabungan)</option>
+          </select>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" data-close-modal="modalIncome" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm cursor-pointer">Tambahkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Atur Saldo Rekening & Simpanan -->
+  <div id="modalAccounts" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 border border-slate-100 max-h-[90vh] overflow-y-auto safe-bottom">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-slate-100 text-slate-700"><i data-lucide="credit-card" class="w-4 h-4"></i></span>
+          Atur Saldo Rekening
+        </h3>
+        <button data-close-modal="modalAccounts" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="accountsForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Cash / Tunai (Non-digital + pemasukan cash) (Rp)</label>
+          <input type="number" id="editAccCash" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">SeaBank / ShopeePay (Belanja harian + bulanan digital) (Rp)</label>
+          <input type="number" id="editAccSeabank" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Neobank (Dana darurat + tabungan) (Rp)</label>
+          <input type="number" id="editAccNeobank" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">BRImo (Pemasukan + pembayaran tagihan) (Rp)</label>
+          <input type="number" id="editAccBrimo" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" data-close-modal="modalAccounts" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm cursor-pointer">Simpan Saldo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Transfer Antar Rekening -->
+  <div id="modalTransfer" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 border border-slate-100 max-h-[90vh] overflow-y-auto safe-bottom">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600"><i data-lucide="arrow-left-right" class="w-4 h-4"></i></span>
+          Transfer Antar Rekening
+        </h3>
+        <button data-close-modal="modalTransfer" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="transferForm" class="space-y-4">
+        <div>
+          <label for="transferFrom" class="block text-xs font-semibold text-slate-700 mb-1">Dari Rekening</label>
+          <select id="transferFrom" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+            <option value="brimo">BRImo</option>
+            <option value="seabank">SeaBank / ShopeePay</option>
+            <option value="cash">Cash / Tunai</option>
+            <option value="neobank">Neobank</option>
+          </select>
+        </div>
+        <div>
+          <label for="transferTo" class="block text-xs font-semibold text-slate-700 mb-1">Ke Rekening Tujuan</label>
+          <select id="transferTo" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+            <option value="seabank" selected>SeaBank / ShopeePay</option>
+            <option value="cash">Cash / Tunai</option>
+            <option value="neobank">Neobank</option>
+            <option value="brimo">BRImo</option>
+          </select>
+        </div>
+        <div>
+          <label for="transferAmount" class="block text-xs font-semibold text-slate-700 mb-1">Nominal Transfer (Rp)</label>
+          <input type="number" id="transferAmount" min="1" step="any" required placeholder="100000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label for="transferDate" class="block text-xs font-semibold text-slate-700 mb-1">Tanggal</label>
+          <input type="date" id="transferDate" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label for="transferNote" class="block text-xs font-semibold text-slate-700 mb-1">Catatan (Opsional)</label>
+          <input type="text" id="transferNote" placeholder="Contoh: Top up belanja harian / Tarik tunai" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" data-close-modal="modalTransfer" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm cursor-pointer">Kirim Transfer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Sesuaikan Total Saldo, Sisa Hari & Anggaran Harian -->
+  <div id="modalSettings" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-md w-full p-5 sm:p-6 border border-slate-100 max-h-[90vh] overflow-y-auto safe-bottom">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <span class="p-1.5 rounded-lg bg-slate-100 text-slate-700"><i data-lucide="calendar-clock" class="w-4 h-4"></i></span>
+          Atur Saldo & Sisa Hari Siklus
+        </h3>
+        <button data-close-modal="modalSettings" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="settingsForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Total Uang Aktif Saat Ini (Rp)</label>
+          <input type="number" id="editActiveBalance" min="0" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Sisa Hari Siklus (Hari)</label>
+          <input type="number" id="editRemainingDays" min="1" max="365" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <p class="text-[11px] text-slate-500 mt-1">Default 28 hari. Batas harian = Saldo Aktif ÷ Sisa Hari Siklus.</p>
+        </div>
+        <div id="settingsBudgetField">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Anggaran Belanja Harian Manual (Rp)</label>
+          <input type="number" id="editDailyBudget" min="1" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <p class="text-[11px] text-slate-500 mt-1">Jika penyesuaian otomatis aktif, nilai ini akan dihitung ulang otomatis.</p>
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" data-close-modal="modalSettings" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold shadow-sm cursor-pointer">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Konfirmasi Reset ke Data Awal -->
+  <div id="modalReset" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+    <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-xl max-w-sm w-full p-5 sm:p-6 border border-slate-100 text-center safe-bottom">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-3">
+        <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+      </div>
+      <h3 class="text-base font-bold text-slate-900">Reset ke Data Awal?</h3>
+      <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+        Semua riwayat transaksi akan dihapus dan saldo dikembalikan ke <strong>Rp 2.334.263</strong> dengan anggaran harian <strong>Rp 83.367</strong>.
+      </p>
+      <div class="flex gap-2 mt-5">
+        <button type="button" data-close-modal="modalReset" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Batal</button>
+        <button type="button" id="btnConfirmReset" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold shadow-sm cursor-pointer">Ya, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. KONFIGURASI AWAL & STATE APLIKASI
+    // =========================================================================
+    const STORAGE_KEY = 'belanja_harian_app_v2';
+    const INITIAL_BALANCE = 2334263;
+    const INITIAL_CYCLE_DAYS = 28;
+    const INITIAL_DAILY_BUDGET = 83367; // Math.round(2334263 / 28)
+    const CYCLE_RESET_DAY = 24; // Reset otomatis setiap tanggal 24 tiap bulan
+    // Helper: Tanggal hari ini dalam format YYYY-MM-DD (zona lokal)
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Helper: Kunci siklus bulanan berbasis tanggal 24 (YYYY-MM)
+    function getCycleKeyForDate(dateObj) {
+      const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+      const year = d.getFullYear();
+      const month = d.getMonth() + 1; // 1-12
+      // Jika tanggal < 24, masih termasuk siklus yang dimulai tanggal 24 bulan sebelumnya
+      const cycleDate = d.getDate() >= CYCLE_RESET_DAY
+        ? new Date(year, month - 1, 1)
+        : new Date(year, month - 2, 1);
+      const cy = cycleDate.getFullYear();
+      const cm = String(cycleDate.getMonth() + 1).padStart(2, '0');
+      return `${cy}-${cm}`;
+    }
+
+    // Format angka ke Rupiah Indonesia
+    function formatRupiah(num) {
+      const isNegative = num < 0;
+      const formatted = Math.abs(Math.round(num)).toLocaleString('id-ID');
+      return (isNegative ? '-Rp ' : 'Rp ') + formatted;
+    }
+
+    // Format tanggal YYYY-MM-DD ke tampilan Indonesia yang ramah
+    function formatDateID(isoDate) {
+      if (!isoDate) return '-';
+      const [y, m, d] = isoDate.split('-');
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]} ${y}`;
+    }
+
+    // State default
+    const INITIAL_CASH_BALANCE = 22000;
+    const INITIAL_SEABANK_BALANCE = INITIAL_BALANCE - INITIAL_CASH_BALANCE; // 2.312.263
+
+    const DEFAULT_ACCOUNTS = {
+      cash: INITIAL_CASH_BALANCE,
+      seabank: INITIAL_SEABANK_BALANCE,
+      neobank: 0,
+      brimo: 0
+    };
+
+    const ACCOUNT_LABELS = {
+      cash: 'Cash / Tunai',
+      seabank: 'SeaBank / ShopeePay',
+      neobank: 'Neobank',
+      brimo: 'BRImo'
+    };
+
+    let state = {
+      activeBalance: INITIAL_BALANCE,
+      dailyBudget: INITIAL_DAILY_BUDGET,
+      remainingDays: INITIAL_CYCLE_DAYS,
+      autoAdjust: true,
+      lastResetCycleKey: null, // Format: YYYY-MM untuk siklus tanggal 24
+      accounts: { ...DEFAULT_ACCOUNTS },
+      transactions: [] // { id, type: 'expense'|'income', name, category, amount, date, account }
+    };
+
+    let currentChartMode = 'category'; // 'category' | 'daily'
+    let chartInstance = null;
+
+    // Menghitung kunci siklus tanggal 24 (misal 2026-12-28 -> '2026-12', 2026-12-20 -> '2026-11')
+    // Sinkronkan total uang aktif agar selalu mengikuti gabungan saldo Cash & SeaBank
+    function syncActiveBalanceWithCash() {
+      if (!state.accounts || typeof state.accounts !== 'object') {
+        state.accounts = { ...DEFAULT_ACCOUNTS };
+      }
+      const cashBal = Number(state.accounts.cash) || 0;
+      const seabankBal = Number(state.accounts.seabank) || 0;
+      state.activeBalance = cashBal + seabankBal;
+    }
+
+    // Cek dan jalankan reset otomatis setiap tanggal 24 tiap bulan
+    function checkAndApplyMonthlyReset() {
+      const now = new Date();
+      const currentCycleKey = getCycleKeyForDate(now);
+
+      if (!state.lastResetCycleKey) {
+        state.lastResetCycleKey = currentCycleKey;
+        saveState();
+        return false;
+      }
+
+      if (now.getDate() >= CYCLE_RESET_DAY && state.lastResetCycleKey !== currentCycleKey) {
+        state = {
+          activeBalance: INITIAL_BALANCE,
+          dailyBudget: INITIAL_DAILY_BUDGET,
+          remainingDays: INITIAL_CYCLE_DAYS,
+          autoAdjust: true,
+          lastResetCycleKey: currentCycleKey,
+          accounts: { ...DEFAULT_ACCOUNTS },
+          transactions: []
+        };
+        syncActiveBalanceWithCash();
+        saveState();
+        return true;
+      }
+      return false;
+    }
+
+    // Menghitung batas harian dinamis (hari ini & mulai besok)
+    function calculateBudgetMetrics() {
+      const today = getTodayISO();
+      const spentToday = state.transactions
+        .filter(t => t.type === 'expense' && t.date === today)
+        .reduce((sum, t) => sum + Number(t.amount), 0);
+
+      const days = Math.max(1, parseInt(state.remainingDays, 10) || INITIAL_CYCLE_DAYS);
+
+      // Saldo sebelum transaksi pengeluaran hari ini (untuk menentukan batas harian hari ini yang seharusnya)
+      const balanceStartOfToday = state.activeBalance + spentToday;
+
+      let effectiveDailyBudget = state.dailyBudget;
+      if (state.autoAdjust) {
+        effectiveDailyBudget = Math.max(0, Math.round(balanceStartOfToday / days));
+      }
+
+      const isOverbudget = spentToday > effectiveDailyBudget;
+      const overAmount = isOverbudget ? spentToday - effectiveDailyBudget : 0;
+
+      // Batas mulai besok: sisa saldo aktif dibagi (sisa hari - 1) jika masih ada hari berikutnya
+      const tomorrowDays = Math.max(1, days - 1);
+      const tomorrowBudget = state.autoAdjust
+        ? Math.max(0, Math.round(state.activeBalance / tomorrowDays))
+        : state.dailyBudget;
+
+      return {
+        today,
+        spentToday,
+        days,
+        tomorrowDays,
+        balanceStartOfToday,
+        effectiveDailyBudget,
+        isOverbudget,
+        overAmount,
+        tomorrowBudget,
+        remainingToday: effectiveDailyBudget - spentToday,
+        usagePercent: effectiveDailyBudget > 0 ? (spentToday / effectiveDailyBudget) * 100 : (spentToday > 0 ? 100 : 0)
+      };
+    }
+
+    // Memuat data dari localStorage
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (typeof parsed.activeBalance === 'number' && Array.isArray(parsed.transactions)) {
+            state = {
+              activeBalance: parsed.activeBalance,
+              dailyBudget: typeof parsed.dailyBudget === 'number' ? parsed.dailyBudget : INITIAL_DAILY_BUDGET,
+              remainingDays: typeof parsed.remainingDays === 'number' && parsed.remainingDays > 0 ? parsed.remainingDays : INITIAL_CYCLE_DAYS,
+              autoAdjust: typeof parsed.autoAdjust === 'boolean' ? parsed.autoAdjust : true,
+              lastResetCycleKey: typeof parsed.lastResetCycleKey === 'string' ? parsed.lastResetCycleKey : getCycleKeyForDate(new Date()),
+              accounts: (parsed.accounts && typeof parsed.accounts === 'object')
+                ? {
+                    cash: Number(parsed.accounts.cash) || 0,
+                    seabank: Number(parsed.accounts.seabank) || 0,
+                    neobank: Number(parsed.accounts.neobank) || 0,
+                    brimo: Number(parsed.accounts.brimo) || 0
+                  }
+                : { ...DEFAULT_ACCOUNTS, cash: parsed.activeBalance },
+              transactions: parsed.transactions
+            };
+            syncActiveBalanceWithCash();
+          }
+        }
+      } catch (e) {
+        console.error('Gagal memuat data:', e);
+      }
+    }
+
+    // Menyimpan data ke localStorage
+    function saveState() {
+      try {
+        syncActiveBalanceWithCash();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Gagal menyimpan data:', e);
+      }
+    }
+
+    // Menampilkan notifikasi Toast (pengganti alert)
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colorClasses = type === 'success'
+        ? 'bg-slate-900 text-white border-emerald-500'
+        : type === 'warning'
+        ? 'bg-amber-600 text-white border-amber-300'
+        : 'bg-rose-600 text-white border-rose-300';
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${colorClasses}`;
+      toast.innerHTML = `<span>${message}</span>`;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // =========================================================================
+    // 2. FUNGSI RENDER UI & PERHITUNGAN
+    // =========================================================================
+    function renderDashboard() {
+      syncActiveBalanceWithCash();
+      const m = calculateBudgetMetrics();
+
+      // Update saldo Rekening & Simpanan
+      if (state.accounts) {
+        document.getElementById('accBalCash').textContent = formatRupiah(state.accounts.cash || 0);
+        document.getElementById('accBalSeabank').textContent = formatRupiah(state.accounts.seabank || 0);
+        document.getElementById('accBalNeobank').textContent = formatRupiah(state.accounts.neobank || 0);
+        document.getElementById('accBalBrimo').textContent = formatRupiah(state.accounts.brimo || 0);
+      }
+
+      // Update sinkronisasi toggle penyesuaian otomatis
+      const toggleEl = document.getElementById('toggleAutoAdjust');
+      const autoBadge = document.getElementById('autoAdjustBadge');
+      toggleEl.checked = state.autoAdjust;
+      if (state.autoAdjust) {
+        autoBadge.textContent = 'Aktif';
+        autoBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+      } else {
+        autoBadge.textContent = 'Manual';
+        autoBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 text-slate-700';
+      }
+      document.getElementById('statCycleDaysHeader').textContent = `Sisa Siklus: ${m.days} Hari`;
+
+      // Update Kartu Statistik
+      const displayedDailyBudget = (state.autoAdjust && m.isOverbudget) ? m.tomorrowBudget : m.effectiveDailyBudget;
+      document.getElementById('statActiveBalance').textContent = formatRupiah(state.activeBalance);
+      document.getElementById('statDailyBudget').textContent = formatRupiah(displayedDailyBudget);
+      document.getElementById('statSpentToday').textContent = formatRupiah(m.spentToday);
+      document.getElementById('statSpentDateLabel').textContent = `Tanggal: ${formatDateID(m.today)}`;
+
+      // Bandingkan Batas Harian Awal vs Dinamis (mengikuti batas besok jika overbudget)
+      const compareEl = document.getElementById('statBaseBudgetCompare');
+      const diffBadge = document.getElementById('statBudgetDiffBadge');
+      const diff = displayedDailyBudget - INITIAL_DAILY_BUDGET;
+      compareEl.textContent = (state.autoAdjust && m.isOverbudget)
+        ? `Besok (Awal: ${formatRupiah(INITIAL_DAILY_BUDGET)}) • s/d tgl 24`
+        : `Awal: ${formatRupiah(INITIAL_DAILY_BUDGET)} • s/d tgl 24`;
+      if (Math.abs(diff) > 10) {
+        diffBadge.classList.remove('hidden');
+        if (diff > 0) {
+          diffBadge.textContent = `+${formatRupiah(diff)}`;
+          diffBadge.className = 'inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700';
+        } else {
+          diffBadge.textContent = `${formatRupiah(diff)}`;
+          diffBadge.className = 'inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700';
+        }
+      } else {
+        diffBadge.classList.add('hidden');
+      }
+
+      const elSurvival = document.getElementById('statSurvivalDays');
+      if (state.activeBalance <= 0) {
+        elSurvival.textContent = 'Saldo telah habis (s/d tgl 24)';
+        elSurvival.parentElement.className = 'mt-3 flex items-center gap-1.5 text-xs text-rose-300 font-medium';
+      } else {
+        elSurvival.textContent = `Sisa siklus: ${m.days} hari (s/d tgl 24)`;
+        elSurvival.parentElement.className = 'mt-3 flex items-center gap-1.5 text-xs text-emerald-300 font-medium';
+      }
+
+      const elRemaining = document.getElementById('statRemainingToday');
+      const elStatusText = document.getElementById('statStatusText');
+      const elIconWrap = document.getElementById('iconRemainingWrapper');
+
+      elRemaining.textContent = formatRupiah(m.remainingToday);
+
+      // Update Progress Bar & Indikator Warna
+      const progressBar = document.getElementById('budgetProgressBar');
+      const budgetBadge = document.getElementById('budgetBadge');
+      const overbudgetBadge = document.getElementById('overbudgetAdjustedBadge');
+      const warningMsg = document.getElementById('budgetWarningMsg');
+      const progressRatio = document.getElementById('progressRatioText');
+
+      progressBar.style.width = `${Math.min(m.usagePercent, 100)}%`;
+      budgetBadge.textContent = `${Math.round(m.usagePercent)}%`;
+      progressRatio.textContent = `${formatRupiah(m.spentToday)} / ${formatRupiah(m.effectiveDailyBudget)}`;
+
+      if (m.isOverbudget) {
+        // Merah (melebihi anggaran)
+        progressBar.className = 'h-full rounded-full bg-rose-500 transition-all duration-500 ease-out';
+        budgetBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800';
+        overbudgetBadge.classList.remove('hidden');
+        warningMsg.classList.remove('hidden');
+
+        document.getElementById('warningHeadline').textContent = state.autoAdjust
+          ? `Overbudget! Batas belanja mulai besok otomatis disesuaikan agar saldo tetap cukup hingga akhir siklus (${m.tomorrowDays} hari tersisa).`
+          : `Perhatian! Pengeluaran hari ini telah melebihi batas harian ${formatRupiah(m.effectiveDailyBudget)}.`;
+        document.getElementById('infoCompareBudget').textContent = `${formatRupiah(INITIAL_DAILY_BUDGET)} → ${formatRupiah(m.effectiveDailyBudget)}`;
+        document.getElementById('infoOverAmount').textContent = `+${formatRupiah(m.overAmount)}`;
+        document.getElementById('infoTomorrowBudget').textContent = `${formatRupiah(m.tomorrowBudget)}/hari`;
+
+        elRemaining.className = 'text-2xl font-bold text-rose-600';
+        elStatusText.textContent = `Melebihi batas (+${formatRupiah(m.overAmount)})`;
+        elStatusText.className = 'mt-2 text-xs text-rose-600 font-medium';
+        elIconWrap.className = 'p-2 rounded-lg bg-rose-50 text-rose-600';
+      } else if (m.usagePercent >= 75) {
+        // Kuning (mendekati batas)
+        progressBar.className = 'h-full rounded-full bg-amber-400 transition-all duration-500 ease-out';
+        budgetBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+        overbudgetBadge.classList.add('hidden');
+        warningMsg.classList.add('hidden');
+        elRemaining.className = 'text-2xl font-bold text-amber-600';
+        elStatusText.textContent = 'Mendekati batas harian';
+        elStatusText.className = 'mt-2 text-xs text-amber-600 font-medium';
+        elIconWrap.className = 'p-2 rounded-lg bg-amber-50 text-amber-600';
+      } else {
+        // Hijau (aman)
+        progressBar.className = 'h-full rounded-full bg-emerald-500 transition-all duration-500 ease-out';
+        budgetBadge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+        overbudgetBadge.classList.add('hidden');
+        warningMsg.classList.add('hidden');
+        elRemaining.className = 'text-2xl font-bold text-emerald-600';
+        elStatusText.textContent = 'Aman & terkendali';
+        elStatusText.className = 'mt-2 text-xs text-emerald-600 font-medium';
+        elIconWrap.className = 'p-2 rounded-lg bg-teal-50 text-teal-600';
+      }
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // Kelas badge kategori transaksi
+    function getCategoryBadgeClass(category, type) {
+      if (type === 'income') return 'bg-emerald-100 text-emerald-800';
+      if (type === 'transfer') return 'bg-blue-100 text-blue-800';
+      const map = {
+        'Kebutuhan Pokok': 'bg-teal-100 text-teal-800',
+        'Pengeluaran Andi Alief (Ayah)': 'bg-slate-200 text-slate-800',
+        'Pengeluaran Mitha (Istri)': 'bg-pink-100 text-pink-800',
+        'Pengeluaran Andi Ezel (Anak)': 'bg-sky-100 text-sky-800',
+        'Pengeluaran Andi Annisa (Adik)': 'bg-violet-100 text-violet-800',
+        'Pengeluaran Bersama': 'bg-amber-100 text-amber-800',
+        'Tagihan': 'bg-rose-100 text-rose-800'
+      };
+      return map[category] || 'bg-slate-100 text-slate-700';
+    }
+
+    // Render Tabel Riwayat Transaksi & Kartu Mobile
+    function renderTransactions() {
+      const tbody = document.getElementById('transactionTableBody');
+      const mobileList = document.getElementById('transactionMobileList');
+      const emptyEl = document.getElementById('emptyTransactions');
+      const filterSearch = document.getElementById('filterSearch').value.trim().toLowerCase();
+      const filterCat = document.getElementById('filterCategory').value;
+      const filterDate = document.getElementById('filterDate').value;
+
+      let filtered = [...state.transactions].sort((a, b) => {
+        if (b.date !== a.date) return b.date.localeCompare(a.date);
+        return b.id - a.id;
+      });
+
+      if (filterSearch) {
+        filtered = filtered.filter(t =>
+          t.name.toLowerCase().includes(filterSearch) ||
+          t.category.toLowerCase().includes(filterSearch)
+        );
+      }
+      if (filterCat !== 'all') {
+        filtered = filtered.filter(t => t.category === filterCat);
+      }
+      if (filterDate) {
+        filtered = filtered.filter(t => t.date === filterDate);
+      }
+
+      tbody.innerHTML = '';
+      if (mobileList) mobileList.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      filtered.forEach(item => {
+        const isIncome = item.type === 'income';
+        const isTransfer = item.type === 'transfer';
+        const amountClass = isIncome ? 'text-emerald-600' : (isTransfer ? 'text-blue-600' : 'text-slate-900');
+        const amountPrefix = isIncome ? '+' : (isTransfer ? '⇄ ' : '-');
+        const accountSub = isTransfer
+          ? `${ACCOUNT_LABELS[item.fromAccount] || item.fromAccount} → ${ACCOUNT_LABELS[item.toAccount] || item.toAccount}`
+          : ((item.account && ACCOUNT_LABELS[item.account]) ? ACCOUNT_LABELS[item.account] : '');
+        const badgeClass = getCategoryBadgeClass(item.category, item.type);
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition-colors';
+
+        tr.innerHTML = `
+          <td class="py-3.5 px-5 text-xs font-medium text-slate-500 whitespace-nowrap">${formatDateID(item.date)}</td>
+          <td class="py-3.5 px-5 font-semibold text-slate-800">
+            <div>${escapeHTML(item.name)}</div>
+            ${accountSub ? `<div class="text-[11px] font-medium text-slate-400 mt-0.5">${accountSub}</div>` : ''}
+          </td>
+          <td class="py-3.5 px-5 whitespace-nowrap">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold ${badgeClass}">
+              ${escapeHTML(item.category)}
+            </span>
+          </td>
+          <td class="py-3.5 px-5 text-right font-bold whitespace-nowrap ${amountClass}">
+            ${amountPrefix}${formatRupiah(item.amount)}
+          </td>
+          <td class="py-3.5 px-5 text-center whitespace-nowrap">
+            <button onclick="deleteTransaction(${item.id})" class="inline-flex items-center justify-center p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer" title="Hapus transaksi & kembalikan saldo">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+
+        if (mobileList) {
+          const card = document.createElement('div');
+          card.className = 'p-4 flex items-start justify-between gap-3 active:bg-slate-50 transition-colors';
+          card.innerHTML = `
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-medium text-slate-500">${formatDateID(item.date)}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${badgeClass}">
+                  ${escapeHTML(item.category)}
+                </span>
+              </div>
+              <div class="font-bold text-sm text-slate-900 break-words">${escapeHTML(item.name)}</div>
+              ${accountSub ? `<div class="text-[11px] font-medium text-slate-400">${accountSub}</div>` : ''}
+            </div>
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <span class="font-extrabold text-sm ${amountClass}">${amountPrefix}${formatRupiah(item.amount)}</span>
+              <button onclick="deleteTransaction(${item.id})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 bg-rose-50/80 hover:bg-rose-100 cursor-pointer" title="Hapus transaksi">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Hapus</span>
+              </button>
+            </div>
+          `;
+          mobileList.appendChild(card);
+        }
+      });
+
+      lucide.createIcons();
+    }
+
+    // Mencegah XSS sederhana pada teks user
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    // Render Grafik (Chart.js)
+    function renderChart() {
+      const ctx = document.getElementById('expenseChart').getContext('2d');
+      const emptyMsg = document.getElementById('emptyChartMsg');
+      const expenses = state.transactions.filter(t => t.type === 'expense');
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      if (expenses.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+
+      if (currentChartMode === 'category') {
+        const totals = {};
+        expenses.forEach(e => {
+          totals[e.category] = (totals[e.category] || 0) + Number(e.amount);
+        });
+        const labels = Object.keys(totals);
+        const data = Object.values(totals);
+        const colors = ['#10b981', '#0d9488', '#f59e0b', '#3b82f6', '#8b5cf6', '#64748b'];
+
+        chartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{
+              data,
+              backgroundColor: colors.slice(0, labels.length),
+              borderWidth: 2,
+              borderColor: '#ffffff'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { boxWidth: 12, padding: 14, font: { family: 'Inter', size: 12 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: (context) => ` ${context.label}: ${formatRupiah(context.raw)}`
+                }
+              }
+            }
+          }
+        });
+      } else {
+        // Grafik 7 Hari Terakhir dengan Garis Batas Harian Dinamis
+        const m = calculateBudgetMetrics();
+        const labels = [];
+        const data = [];
+        const budgetLine = [];
+        const now = new Date();
+
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(now);
+          d.setDate(now.getDate() - i);
+          const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const sum = expenses.filter(e => e.date === iso).reduce((s, e) => s + Number(e.amount), 0);
+          labels.push(`${d.getDate()}/${d.getMonth() + 1}`);
+          data.push(sum);
+          budgetLine.push(m.effectiveDailyBudget);
+        }
+
+        chartInstance = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Pengeluaran Harian',
+                data,
+                backgroundColor: data.map(v => v > m.effectiveDailyBudget ? '#f43f5e' : '#10b981'),
+                borderRadius: 8,
+                maxBarThickness: 38,
+                order: 2
+              },
+              {
+                label: 'Batas Harian Dinamis',
+                data: budgetLine,
+                type: 'line',
+                borderColor: '#0f172a',
+                borderWidth: 2,
+                borderDash: [5, 5],
+                pointRadius: 0,
+                fill: false,
+                order: 1
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: true,
+                position: 'bottom',
+                labels: { boxWidth: 12, font: { family: 'Inter', size: 11 } }
+              },
+              tooltip: {
+                callbacks: {
+                  label: (context) => ` ${context.dataset.label}: ${formatRupiah(context.raw)}`
+                }
+              }
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                  callback: val => 'Rp ' + (val / 1000) + 'rb',
+                  font: { family: 'Inter', size: 11 }
+                }
+              },
+              x: {
+                grid: { display: false },
+                ticks: { font: { family: 'Inter', size: 11 } }
+              }
+            }
+          }
+        });
+      }
+    }
+
+    function updateAll() {
+      saveState();
+      renderDashboard();
+      renderTransactions();
+      renderChart();
+    }
+
+    // =========================================================================
+    // 3. AKSI TRANSAKSI & EVENT LISTENER
+    // =========================================================================
+    // Ekspor backup data ke file JSON
+    document.getElementById('btnExportBackup').addEventListener('click', () => {
+      try {
+        const payload = {
+          app: 'belanja_harian',
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          state
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `belanja-harian-backup-${getTodayISO()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Backup JSON berhasil diunduh. Kirim ke PC lalu impor.');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal mengekspor backup JSON.', 'error');
+      }
+    });
+
+    // Impor backup data dari file JSON
+    const importFileInput = document.getElementById('importBackupFile');
+    document.getElementById('btnImportBackup').addEventListener('click', () => {
+      importFileInput.value = '';
+      importFileInput.click();
+    });
+
+    importFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          const candidate = parsed.state && typeof parsed.state === 'object' ? parsed.state : parsed;
+
+          if (typeof candidate.activeBalance !== 'number' || !Array.isArray(candidate.transactions)) {
+            showToast('Format file backup JSON tidak valid.', 'error');
+            return;
+          }
+
+          state = {
+            activeBalance: candidate.activeBalance,
+            dailyBudget: typeof candidate.dailyBudget === 'number' ? candidate.dailyBudget : INITIAL_DAILY_BUDGET,
+            remainingDays: typeof candidate.remainingDays === 'number' && candidate.remainingDays > 0 ? candidate.remainingDays : INITIAL_CYCLE_DAYS,
+            autoAdjust: typeof candidate.autoAdjust === 'boolean' ? candidate.autoAdjust : true,
+                accounts: (candidate.accounts && typeof candidate.accounts === 'object')
+                  ? {
+                      cash: Number(candidate.accounts.cash) || 0,
+                      seabank: Number(candidate.accounts.seabank) || 0,
+                      neobank: Number(candidate.accounts.neobank) || 0,
+                      brimo: Number(candidate.accounts.brimo) || 0
+                    }
+                  : { ...DEFAULT_ACCOUNTS, cash: candidate.activeBalance },
+              transactions: candidate.transactions
+          };
+          syncActiveBalanceWithCash();
+
+          updateAll();
+          showToast('Data backup berhasil diimpor! Tampilan diperbarui ke data terbaru.');
+        } catch (err) {
+          console.error(err);
+          showToast('Gagal membaca file JSON. Pastikan file tidak rusak.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    window.deleteTransaction = function (id) {
+      const idx = state.transactions.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      const item = state.transactions[idx];
+
+      // Kembalikan saldo sesuai jenis transaksi
+      if (item.type === 'expense') {
+        if (item.account && state.accounts && item.account in state.accounts) {
+          state.accounts[item.account] += Number(item.amount);
+        }
+        syncActiveBalanceWithCash();
+        showToast(`Pengeluaran "${item.name}" dihapus. Saldo dikembalikan ${formatRupiah(item.amount)}.`);
+      } else if (item.type === 'transfer') {
+        const amt = Number(item.amount);
+        if (state.accounts) {
+          if (item.fromAccount in state.accounts) state.accounts[item.fromAccount] += amt;
+          if (item.toAccount in state.accounts) state.accounts[item.toAccount] -= amt;
+        }
+        syncActiveBalanceWithCash();
+        showToast(`Mutasi transfer "${item.name}" dihapus dan saldo rekening dikembalikan.`);
+      } else {
+        if (item.account && state.accounts && item.account in state.accounts) {
+          state.accounts[item.account] -= Number(item.amount);
+        }
+        syncActiveBalanceWithCash();
+        showToast(`Pemasukan "${item.name}" dihapus. Saldo dikurangi ${formatRupiah(item.amount)}.`, 'warning');
+      }
+
+      state.transactions.splice(idx, 1);
+      updateAll();
+    };
+
+    // Submit Form Belanja Harian
+    document.getElementById('expenseForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('itemName').value.trim();
+      const category = document.getElementById('itemCategory').value;
+      const amount = parseFloat(document.getElementById('itemAmount').value);
+      const date = document.getElementById('itemDate').value;
+      const account = document.getElementById('itemAccount').value;
+
+      if (!name || isNaN(amount) || amount <= 0 || !date) {
+        showToast('Mohon lengkapi semua kolom dengan benar.', 'error');
+        return;
+      }
+
+      state.transactions.push({
+        id: Date.now(),
+        type: 'expense',
+        name,
+        category,
+        amount,
+        date,
+        account
+      });
+
+      if (state.accounts && account in state.accounts) {
+        state.accounts[account] -= amount;
+      }
+      syncActiveBalanceWithCash();
+      const metricsAfter = calculateBudgetMetrics();
+      updateAll();
+
+      // Reset input nama & nominal saja agar cepat input berikutnya
+      document.getElementById('itemName').value = '';
+      document.getElementById('itemAmount').value = '';
+      if (state.autoAdjust && metricsAfter.isOverbudget && date === getTodayISO()) {
+        showToast(`Overbudget! Batas harian mulai besok otomatis turun menjadi ${formatRupiah(metricsAfter.tomorrowBudget)}/hari.`, 'warning');
+      } else {
+        showToast(`Belanja "${name}" sebesar ${formatRupiah(amount)} berhasil dicatat!`);
+      }
+    });
+
+    // Toggle Penyesuaian Otomatis
+    document.getElementById('toggleAutoAdjust').addEventListener('change', (e) => {
+      state.autoAdjust = e.target.checked;
+      updateAll();
+      showToast(state.autoAdjust
+        ? 'Mode penyesuaian otomatis diaktifkan.'
+        : 'Mode manual diaktifkan. Batas harian tidak berubah otomatis.');
+    });
+
+    // Tombol nominal cepat
+    document.querySelectorAll('.quick-amt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('itemAmount');
+        const current = parseFloat(input.value) || 0;
+        input.value = current + parseInt(btn.dataset.quickAmount, 10);
+      });
+    });
+
+    // Filter transaksi
+    document.getElementById('filterSearch').addEventListener('input', renderTransactions);
+    document.getElementById('filterCategory').addEventListener('change', renderTransactions);
+    document.getElementById('filterDate').addEventListener('change', renderTransactions);
+    document.getElementById('btnClearFilters').addEventListener('click', () => {
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('filterCategory').value = 'all';
+      document.getElementById('filterDate').value = '';
+      renderTransactions();
+    });
+
+    // Tab Grafik
+    const tabCat = document.getElementById('tabChartCategory');
+    const tabDaily = document.getElementById('tabChartDaily');
+
+    tabCat.addEventListener('click', () => {
+      currentChartMode = 'category';
+      tabCat.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm transition-all-smooth cursor-pointer';
+      tabDaily.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 transition-all-smooth cursor-pointer';
+      renderChart();
+    });
+
+    tabDaily.addEventListener('click', () => {
+      currentChartMode = 'daily';
+      tabDaily.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-sm transition-all-smooth cursor-pointer';
+      tabCat.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-700 transition-all-smooth cursor-pointer';
+      renderChart();
+    });
+
+    // Kontrol Modal
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+
+    document.getElementById('btnOpenIncome').addEventListener('click', () => {
+      document.getElementById('incomeDate').value = getTodayISO();
+      document.getElementById('incomePreviewBox').classList.add('hidden');
+      openModal('modalIncome');
+    });
+
+    // Live preview perubahan batas harian di modal pemasukan
+    document.getElementById('incomeAmount').addEventListener('input', (e) => {
+      const amount = parseFloat(e.target.value);
+      const previewBox = document.getElementById('incomePreviewBox');
+      const previewText = document.getElementById('incomePreviewText');
+
+      if (!isNaN(amount) && amount > 0 && state.autoAdjust) {
+        const m = calculateBudgetMetrics();
+        const newDailyBudget = Math.round((m.balanceStartOfToday + amount) / m.days);
+        previewText.innerHTML = `Batas harian baru akan berubah dari <strong>${formatRupiah(m.effectiveDailyBudget)}</strong> menjadi <strong>${formatRupiah(newDailyBudget)}/hari</strong>.`;
+        previewBox.classList.remove('hidden');
+      } else {
+        previewBox.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('btnOpenSettings').addEventListener('click', () => {
+      document.getElementById('editActiveBalance').value = state.activeBalance;
+      document.getElementById('editRemainingDays').value = state.remainingDays;
+      document.getElementById('editDailyBudget').value = state.dailyBudget;
+      openModal('modalSettings');
+    });
+
+    document.getElementById('btnOpenReset').addEventListener('click', () => openModal('modalReset'));
+
+    document.getElementById('btnOpenAccountsModal').addEventListener('click', () => {
+      document.getElementById('editAccCash').value = state.accounts.cash || 0;
+      document.getElementById('editAccSeabank').value = state.accounts.seabank || 0;
+      document.getElementById('editAccNeobank').value = state.accounts.neobank || 0;
+      document.getElementById('editAccBrimo').value = state.accounts.brimo || 0;
+      openModal('modalAccounts');
+    });
+
+    document.getElementById('btnOpenTransferModal').addEventListener('click', () => {
+      document.getElementById('transferDate').value = getTodayISO();
+      document.getElementById('transferAmount').value = '';
+      document.getElementById('transferNote').value = '';
+      openModal('modalTransfer');
+    });
+
+    document.getElementById('transferForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fromAccount = document.getElementById('transferFrom').value;
+      const toAccount = document.getElementById('transferTo').value;
+      const amount = parseFloat(document.getElementById('transferAmount').value);
+      const date = document.getElementById('transferDate').value;
+      const note = document.getElementById('transferNote').value.trim();
+
+      if (fromAccount === toAccount) {
+        showToast('Rekening asal dan tujuan tidak boleh sama.', 'error');
+        return;
+      }
+      if (isNaN(amount) || amount <= 0 || !date) {
+        showToast('Masukkan nominal transfer dan tanggal yang valid.', 'error');
+        return;
+      }
+      const currentFromBal = Number(state.accounts[fromAccount] || 0);
+      if (amount > currentFromBal) {
+        showToast(`Saldo ${ACCOUNT_LABELS[fromAccount]} tidak mencukupi (${formatRupiah(currentFromBal)}).`, 'error');
+        return;
+      }
+
+      state.accounts[fromAccount] = currentFromBal - amount;
+      state.accounts[toAccount] = Number(state.accounts[toAccount] || 0) + amount;
+      syncActiveBalanceWithCash();
+
+      state.transactions.push({
+        id: Date.now(),
+        type: 'transfer',
+        name: note || `Transfer ${ACCOUNT_LABELS[fromAccount]} → ${ACCOUNT_LABELS[toAccount]}`,
+        category: 'Transfer',
+        amount,
+        date,
+        fromAccount,
+        toAccount
+      });
+
+      updateAll();
+      closeModal('modalTransfer');
+      showToast(`Transfer ${formatRupiah(amount)} dari ${ACCOUNT_LABELS[fromAccount]} ke ${ACCOUNT_LABELS[toAccount]} berhasil!`);
+    });
+
+    document.getElementById('accountsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.accounts = {
+        cash: Math.max(0, parseFloat(document.getElementById('editAccCash').value) || 0),
+        seabank: Math.max(0, parseFloat(document.getElementById('editAccSeabank').value) || 0),
+        neobank: Math.max(0, parseFloat(document.getElementById('editAccNeobank').value) || 0),
+        brimo: Math.max(0, parseFloat(document.getElementById('editAccBrimo').value) || 0)
+      };
+      syncActiveBalanceWithCash();
+      updateAll();
+      closeModal('modalAccounts');
+      showToast('Saldo rekening & simpanan berhasil diperbarui!');
+    });
+
+    // Submit Pemasukan
+    document.getElementById('incomeForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('incomeName').value.trim();
+      const amount = parseFloat(document.getElementById('incomeAmount').value);
+      const date = document.getElementById('incomeDate').value;
+      const account = document.getElementById('incomeAccount').value;
+
+      if (!name || isNaN(amount) || amount <= 0 || !date) return;
+
+      const oldBudget = calculateBudgetMetrics().effectiveDailyBudget;
+
+      state.transactions.push({
+        id: Date.now(),
+        type: 'income',
+        name,
+        category: 'Pemasukan',
+        amount,
+        date,
+        account
+      });
+      if (state.accounts && account in state.accounts) {
+        state.accounts[account] += amount;
+      }
+      syncActiveBalanceWithCash();
+      const newBudget = calculateBudgetMetrics().effectiveDailyBudget;
+      if (state.autoAdjust) {
+        state.dailyBudget = newBudget;
+      }
+
+      updateAll();
+      e.target.reset();
+      document.getElementById('incomePreviewBox').classList.add('hidden');
+      closeModal('modalIncome');
+
+      if (state.autoAdjust) {
+        showToast(`Pemasukan ${formatRupiah(amount)} ditambahkan! Batas harian naik: ${formatRupiah(oldBudget)} → ${formatRupiah(newBudget)}/hari.`);
+      } else {
+        showToast(`Pemasukan ${formatRupiah(amount)} berhasil ditambahkan!`);
+      }
+    });
+
+    // Submit Edit Saldo, Sisa Hari & Anggaran
+    document.getElementById('settingsForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newBalance = parseFloat(document.getElementById('editActiveBalance').value);
+      const newDays = parseInt(document.getElementById('editRemainingDays').value, 10);
+      const newBudget = parseFloat(document.getElementById('editDailyBudget').value);
+
+      if (isNaN(newBalance) || newBalance < 0 || isNaN(newDays) || newDays < 1 || isNaN(newBudget) || newBudget <= 0) return;
+
+      // Pertahankan proporsi gabungan Cash + SeaBank saat saldo aktif diubah manual
+      const currentCash = Number(state.accounts.cash) || 0;
+      const currentSeabank = Number(state.accounts.seabank) || 0;
+      const currentCombined = currentCash + currentSeabank;
+      if (currentCombined > 0) {
+        const ratioCash = currentCash / currentCombined;
+        state.accounts.cash = Math.round(newBalance * ratioCash);
+        state.accounts.seabank = Math.max(0, Math.round(newBalance - state.accounts.cash));
+      } else {
+        state.accounts.cash = Math.min(INITIAL_CASH_BALANCE, newBalance);
+        state.accounts.seabank = Math.max(0, newBalance - state.accounts.cash);
+      }
+      syncActiveBalanceWithCash();
+      state.remainingDays = newDays;
+      state.dailyBudget = state.autoAdjust ? Math.round(newBalance / newDays) : newBudget;
+      updateAll();
+      closeModal('modalSettings');
+      showToast('Saldo aktif (Cash + SeaBank) & sisa hari siklus berhasil diperbarui!');
+    });
+
+    // Konfirmasi Reset ke Data Awal
+    document.getElementById('btnConfirmReset').addEventListener('click', () => {
+      state = {
+        activeBalance: INITIAL_BALANCE,
+        dailyBudget: INITIAL_DAILY_BUDGET,
+        remainingDays: INITIAL_CYCLE_DAYS,
+        autoAdjust: true,
+        lastResetCycleKey: getCycleKeyForDate(new Date()),
+        accounts: { ...DEFAULT_ACCOUNTS },
+        transactions: []
+      };
+      syncActiveBalanceWithCash();
+      updateAll();
+      closeModal('modalReset');
+      showToast('Data berhasil di-reset: Cash Rp 22.000 + SeaBank Rp 2.312.263 (28 hari).', 'warning');
+    });
+
+    // Konfirmasi Reset ke Data Awal
+    document.getElementById('btnConfirmReset').addEventListener('click', () => {
+      state = {
+        activeBalance: INITIAL_BALANCE,
+        dailyBudget: INITIAL_DAILY_BUDGET,
+        remainingDays: INITIAL_CYCLE_DAYS,
+        autoAdjust: true,
+        lastResetCycleKey: getCycleKeyForDate(new Date()),
+        accounts: { ...DEFAULT_ACCOUNTS },
+        transactions: []
+      };
+      syncActiveBalanceWithCash();
+      updateAll();
+      closeModal('modalReset');
+      showToast('Data berhasil di-reset ke saldo awal Cash Rp 2.334.263 (28 hari).', 'warning');
+    });
+
+    // =========================================================================
+    // 4. INISIALISASI SAAT HALAMAN DIMUAT
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      const didAutoReset = checkAndApplyMonthlyReset();
+      document.getElementById('itemDate').value = getTodayISO();
+      if (window.lucide) lucide.createIcons();
+      updateAll();
+      if (didAutoReset) {
+        showToast('Siklus baru tanggal 24 dimulai! Saldo & transaksi otomatis di-reset ke data awal.', 'warning');
+      }
+    });
+  </script>
+</body>
+</html>
